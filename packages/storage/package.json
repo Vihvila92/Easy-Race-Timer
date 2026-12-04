@@ -8,8 +8,8 @@
   },
   "dependencies": {
     "@ert/core": "workspace:*",
-    "argon2": "0.44.0",
-    "better-sqlite3-multiple-ciphers": "13.0.3"
+    "argon2": "0.45.2",
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
