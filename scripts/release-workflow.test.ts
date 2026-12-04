@@ -117,7 +117,7 @@ describe('release workflow checkout and runners', () => {
     expect(sbom).toContain('pnpm install --frozen-lockfile --ignore-scripts')
     expect(sbom).not.toContain('pnpm dlx')
     expect(sbom).toContain('pnpm exec cdxgen')
-    expect(readFileSync('package.json', 'utf8')).toContain('"@cyclonedx/cdxgen": "12.8.6"')
+    expect(readFileSync('package.json', 'utf8')).toContain('"@cyclonedx/cdxgen": "12.9.3"')
   })
 })
 
