@@ -4,7 +4,7 @@ Easy Race Timer v0.1 is a TypeScript monorepo. By taking part you agree to follo
 
 ## Quick start
 
-CI uses these same versions. `.npmrc` sets `engine-strict=true`, so `pnpm install` fails when Node or pnpm is outside the `engines` range.
+CI uses these same versions. `.npmrc` sets `engine-strict=true`, so `pnpm install` fails when Node or pnpm is outside the `engines` range. That range also admits Node 24 because Dependabot runs only Node 24; the `check` job runs `pnpm check:node`, which fails unless `node --version` matches `.nvmrc`.
 
 | Tool | Version | Pin |
 |---|---|---|
