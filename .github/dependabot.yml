@@ -40,10 +40,24 @@ updates:
       vitest:
         patterns: ["vitest", "@vitest/*"]
         update-types: ["major"]
-      npm-security:
+      # Security fixes are split by dependency type. One group for everything
+      # failed as a whole with security_update_not_possible from 21.10 on,
+      # because dev-tool fixes (tar, minimatch) need majors; that also held
+      # back the production fast-uri fix.
+      npm-security-production:
         applies-to: security-updates
+        dependency-type: "production"
+        patterns: ["*"]
+      npm-security-development:
+        applies-to: security-updates
+        dependency-type: "development"
         patterns: ["*"]
     # Majors (other than grouped ones) come as separate PRs.
+    ignore:
+      # Node stays on the 22 LTS line (.nvmrc), so its types must not run ahead
+      # of the runtime. Raise this together with .nvmrc. Refs #172.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
     directory: "/.devcontainer"
@@ -57,3 +71,9 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    ignore:
+      # The dev container stays on Ubuntu LTS (even year, .04). Docker tags use
+      # Bundler version syntax; exact interim releases are listed so the rule
+      # is unambiguous. Extend the list when new interim releases appear. Refs #225.
+      - dependency-name: "ubuntu"
+        versions: ["24.10", "25.04", "25.10", "26.10", "27.04", "27.10"]
