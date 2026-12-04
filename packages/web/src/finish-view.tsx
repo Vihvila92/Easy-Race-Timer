@@ -137,7 +137,7 @@ export function Finish() {
         <button type="button" className={mode === 'bib_first' ? '' : 'secondary'} data-testid="finish-mode-bib" onClick={() => setMode('bib_first')}>{t('finish.bibFirst')}</button>
       </div>
       <input aria-label={t('finish.bib')} data-testid="finish-bib" inputMode="numeric" value={bib} onChange={(event) => setBib(event.target.value)} />
-      <button type="button" className="finish-tap" data-testid="finish-tap" aria-label={t('finish.tapLabel')} onClick={() => { tap().catch(() => setToast(t('common.offline'))) }}>{t('finish.tap')}</button>
+      <button type="button" className="finish-tap" data-testid="finish-tap" aria-label={t('finish.tapLabel', { tap: t('finish.tap') })} onClick={() => { tap().catch(() => setToast(t('common.offline'))) }}>{t('finish.tap')}</button>
       {/* // Rendered once #144 adds the shortcut */}
       <p className="queue-note" data-testid="queue-count">{t('common.offline')}: {queued}</p>
       {lastLabel && <p data-testid="finish-last">{lastLabel}</p>}
