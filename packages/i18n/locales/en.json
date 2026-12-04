@@ -98,7 +98,7 @@
   "finish.title": "Finish",
   "finish.lead": "Press TIME when the chest crosses the line. Bib after, or bib first.",
   "finish.tap": "TIME",
-  "finish.tapLabel": "Record finish time",
+  "finish.tapLabel": "{tap}, record finish time",
   "finish.bib": "Bib",
   "finish.bibFirst": "Bib first",
   "finish.queue": "Times without a bib",
