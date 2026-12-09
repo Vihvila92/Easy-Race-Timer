@@ -98,7 +98,7 @@
   "finish.title": "Maali",
   "finish.lead": "Paina AIKA, kun rinta ylittää viivan. Numero perään tai numero ensin.",
   "finish.tap": "AIKA",
-  "finish.tapLabel": "Kirjaa maaliaika",
+  "finish.tapLabel": "{tap}, kirjaa maaliaika",
   "finish.bib": "Numero",
   "finish.bibFirst": "Numero ensin",
   "finish.queue": "Ajat ilman numeroa",
