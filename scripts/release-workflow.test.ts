@@ -51,7 +51,13 @@ describe('release workflow pins and triggers', () => {
     for (const line of uses) {
       expect(line).toMatch(/uses: \S+@[0-9a-f]{40} # /)
     }
-    expect(release).toContain('dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master @ 2026-10-09')
+    // Assert the pin format, not a SHA, so Dependabot bumps pass without editing this test.
+    const pins = [release, ci].flatMap((source) => source.match(/dtolnay\/rust-toolchain@\S+ # .*/g) ?? [])
+    expect(pins.length).toBeGreaterThan(0)
+    for (const pin of pins) {
+      expect(pin).toMatch(/^dtolnay\/rust-toolchain@[0-9a-f]{40} # master @ \d{4}-\d{2}-\d{2}$/)
+    }
+    expect(new Set(pins).size).toBe(1)
   })
 
   it('builds on tags and workflow_dispatch, and only publish can write', () => {
