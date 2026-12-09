@@ -37,6 +37,11 @@ updates:
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
+        # @tauri-apps/cli moves in lockstep with the Rust tauri crate
+        # (Rust 1.92 + Tauri 2.13 PR). Exclude it from this group so a
+        # CLI bump cannot land in a mixed npm PR; an ignore below also
+        # stops a standalone Dependabot PR.
+        exclude-patterns: ["@tauri-apps/cli"]
       vitest:
         patterns: ["vitest", "@vitest/*"]
         update-types: ["major"]
@@ -58,6 +63,14 @@ updates:
       # of the runtime. Raise this together with .nvmrc. Refs #172.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # argon2 0.45.x dropped the darwin-x64 prebuild needed by the
+      # universal macOS sidecar (see sidecar-native.ts). Remove with the
+      # fix for #255
+      - dependency-name: "argon2"
+        versions: [">=0.45.0"]
+      # @tauri-apps/cli is updated in lockstep with the Rust tauri crate
+      # in the Rust 1.92 + Tauri 2.13 PR, not as a standalone npm update.
+      - dependency-name: "@tauri-apps/cli"
 
   - package-ecosystem: "docker"
     directory: "/.devcontainer"
