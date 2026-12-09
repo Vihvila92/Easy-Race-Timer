@@ -9,7 +9,7 @@
   "dependencies": {
     "@ert/core": "workspace:*",
     "argon2": "0.44.0",
-    "better-sqlite3-multiple-ciphers": "13.0.3"
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
