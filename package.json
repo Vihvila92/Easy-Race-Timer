@@ -43,7 +43,7 @@
     "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2.12.3",
     "@types/node": "^22.20.7",
-    "dependency-cruiser": "^17.3.0",
+    "dependency-cruiser": "^18.9.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
