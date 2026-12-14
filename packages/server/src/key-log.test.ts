@@ -39,11 +39,19 @@ function capture() {
   return { logStream, text: () => lines.join('') }
 }
 
+function logRows(output: string): Array<{ err?: LoggedError; password?: string }> {
+  return output.trim().split('\n').map((line) => JSON.parse(line) as { err?: LoggedError; password?: string })
+}
+
 function errorRecord(output: string, snippet: string): LoggedError {
-  const rows = output.trim().split('\n').map((line) => JSON.parse(line) as { err?: LoggedError })
-  const row = rows.find((item) => item.err?.message?.includes(snippet))
+  const row = logRows(output).find((item) => item.err?.message?.includes(snippet))
   expect(row?.err).toBeTruthy()
   return row?.err ?? {}
+}
+
+function rootPassword(output: string): string | undefined {
+  const row = logRows(output).find((item) => item.err === undefined && typeof item.password === 'string')
+  return row?.password
 }
 
 function fieldAt(err: LoggedError, depth: number, key: 'recoveryKey' | 'pin' | 'dek'): string | undefined {
@@ -134,6 +142,7 @@ async function causeDepthAndRoot() {
     const err = errorRecord(output, 'depth-message')
     expect(err.message).toBe('depth-message')
     expect(err.password).toBe('[Redacted]')
+    expect(rootPassword(output)).toBe('[Redacted]')
     expect(fieldAt(err, 1, 'recoveryKey')).toBe('[Redacted]')
     expect(fieldAt(err, 2, 'pin')).toBe('[Redacted]')
     expect(fieldAt(err, 3, 'dek')).toBe('[Redacted]')
