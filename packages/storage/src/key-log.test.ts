@@ -12,6 +12,15 @@ describe('crash redaction', () => {
     canary.fill(0)
   })
 
+  it('replaces secret fields on an error and keeps the message', () => {
+    const canary = 'canary-horse-battery-staple'
+    const printed = 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-CCCC'
+    const serialized = redactCrash(Object.assign(new Error('That did not open the file.'), { password: canary, recovery_key: printed }))
+    expect(serialized).not.toContain(canary)
+    expect(serialized).not.toContain(printed)
+    expect(serialized).toContain('That did not open the file.')
+  })
+
   it('replaces other typed arrays and array buffers', () => {
     const words = new Uint16Array([0xbeef, 0x4242])
     const raw = new ArrayBuffer(4)
