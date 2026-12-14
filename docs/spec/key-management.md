@@ -322,7 +322,13 @@ The scan includes every file in the directory, including backups and temps. None
 
 ### Logs and crash reports
 
-Pino (and any crash-report serializer that uses the same logger) redacts these paths, including nested copies: `password`, `newPassword`, `currentPassword`, `recoveryKey`, `recovery_key`, `dek`, `dataKey`, `data_key`, `kek`, `key`, `pin`, `authorization`, `cookie`, `token`.
+The Fastify logger built in `createApp` uses one redact configuration, `{ paths: pinoRedactPaths(), censor: '[Redacted]' }`, from `packages/server/src/server-logger.ts`. That object is the production logger and the logger tests get when they pass `logStream`. `testMode` without `logStream` disables the logger, so those tests write no lines. The path list is only `pinoRedactPaths()`. It is not copied into a second list.
+
+Depth is counted from the `err` key Pino puts around a logged `Error`. `err.<key>` is the error itself, `err.cause.<key>` is one cause level, and `err.cause.cause.cause.<key>` is three. `pinoRedactPaths()` names each secret key at the root and through four wildcard levels, which covers three cause levels. A fourth cause level (`err.cause.cause.cause.cause.<key>`) is not masked.
+
+Redaction is key-based. It does not read message or stack text. Pino's `err` serializer appends the message and stack of the whole cause chain onto the top error (messages joined with `: `, stacks joined with `caused by: `) and does not copy an error-like `cause` object into the record. A secret that exists only as a property of a cause `Error` is therefore absent from the object tree, but a secret written into a message at any cause level is still logged. The rule is: secrets or user-entered field values are never put into an error message at any cause level, and validation errors never echo the entered value.
+
+The keys are `password`, `newPassword`, `currentPassword`, `recoveryKey`, `recovery_key`, `dek`, `dataKey`, `data_key`, `kek`, `key`, `pin`, `authorization`, `cookie`, `token`, `secret`, `recoverySecret`, `newKey`, `incoming`, and `envelope`. `redactCrash` walks a crash value separately and replaces those keys at any depth. It is not this Fastify logger.
 
 An info log during unlock is one of `unlock ok`, `unlock failed`, `unlock backoff`. It may include the numeric `failureCount`. It does not include a slot index, a salt, a nonce, a ciphertext, or any secret. The encrypted audit log inside the file may record which slot opened, after unlock. The plaintext log does not.
 

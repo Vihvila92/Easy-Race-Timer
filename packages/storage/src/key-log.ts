@@ -28,7 +28,7 @@ const SECRET = new Set<string>(SECRET_KEYS)
 
 export function pinoRedactPaths(): string[] {
   const paths: string[] = []
-  for (const name of SECRET_KEYS) paths.push(name, `*.${name}`, `*.*.${name}`, `*.*.*.${name}`)
+  for (const name of SECRET_KEYS) paths.push(name, `*.${name}`, `*.*.${name}`, `*.*.*.${name}`, `*.*.*.*.${name}`)
   return paths
 }
 
