@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest'
-import { chooseInstaller, healthCaptureProvesReady, packagedRaceFile, redactSecrets, sqliteHeaderIsEncrypted, tasklistShowsImage, windowsInstallerArgs } from './desktop-smoke.mjs'
+import { chooseInstaller, healthCaptureProvesReady, packagedRaceFile, redactSecrets, sqliteHeaderIsEncrypted, tasklistShowsImage, windowsInstallerArgs } from './desktop-smoke-checks.mjs'
 
 describe('desktop smoke', () => {
   it('picks the dmg and the NSIS installer', () => {
