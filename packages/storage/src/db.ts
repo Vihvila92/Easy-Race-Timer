@@ -11,7 +11,8 @@ import { omitInternal } from './internal.js'
 import { resolveDataKey, type OpenOptions } from './key.js'
 import { recoverRestore } from './backup-file.js'
 import { ensureKeyFile, inspectKeyFile, keyFilePath, rekeyTempPaths, removeRekeyWriteTemps } from './key-file.js'
-import { migratePlaintextFile, purgeExpiredQuarantine, quarantinePlaintextCopies, recoverPlaintextMigration } from './plaintext.js'
+import { migratePlaintextFile, recoverPlaintextMigration } from './plaintext.js'
+import { purgeExpiredQuarantine, quarantinePlaintextCopies } from './plaintext-quarantine.js'
 import { readEnvelopeIdentity } from './key-envelope.js'
 import { migrateOnCopy } from './migrate-copy.js'
 import { columnNames, ensureFileId, ensureKeyColumns, SCHEMA_SQL, SCHEMA_VERSION, setKeyGeneration } from './schema.js'
@@ -65,7 +66,8 @@ export const backupHooks: {
   onStep?: (step: 'database' | 'key' | 'directory') => void
 } = {}
 
-export { plaintextHooks, QUARANTINE_RETENTION_MS, deleteQuarantinedPlaintext, plaintextQuarantinePending, type PlaintextStep } from './plaintext.js'
+export { plaintextHooks, type PlaintextStep } from './plaintext.js'
+export { QUARANTINE_RETENTION_MS, deleteQuarantinedPlaintext, plaintextQuarantinePending } from './plaintext-quarantine.js'
 
 export function zeroKeyOnClose(raw: SqliteDatabase, dataKey: Buffer): void {
   const close = raw.close.bind(raw)

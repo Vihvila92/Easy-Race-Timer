@@ -19,7 +19,7 @@ const pullRequestPaths = [
   'scripts/build-sidecar.ts',
   'scripts/sidecar-*.ts',
   'scripts/argon-smoke.mjs',
-  'scripts/desktop-smoke.mjs',
+  'scripts/desktop-smoke*.mjs',
   'scripts/release-*.ts',
   'packages/**',
   "'!packages/**/*.test.ts'",
