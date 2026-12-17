@@ -22,8 +22,6 @@ const config = {
     'packages/server/src/service.ts': ['types'],
     // RateLimitSettings is the options shape of createApp. The file is over the size limit.
     'packages/server/src/app.ts': ['types'],
-    // The recognized name, immutable URI, and quarantine directory are used only in this module.
-    'packages/storage/src/plaintext.ts': ['exports'],
     // ensurePrivateDirectory is re-exported for the sidecar and safeJoin is used here.
     // The file is over the complexity limit.
     'scripts/sidecar-assets.ts': ['exports'],
