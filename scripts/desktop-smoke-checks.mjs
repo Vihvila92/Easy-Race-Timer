@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /* global Buffer, console */
-/** Pure checks and path rules shared by the desktop smoke script and its unit tests. */
+/**
+ * Checks and path rules shared by the desktop smoke script and its unit tests.
+ * Most are pure. `assertEncryptedRaceFile` reads the first bytes of a file and logs.
+ */
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import path from 'node:path'
 
