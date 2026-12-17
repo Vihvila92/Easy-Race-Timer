@@ -5,6 +5,12 @@ name: CLA Assistant
 on:
   issue_comment:
     types: [created]
+  # This workflow intentionally uses pull_request_target, which GitHub blocks
+  # by default in public repositories since 2026-12-02. It is allowed by a
+  # repository-scoped Actions event policy limited to this workflow (see #269).
+  # Security invariants while this trigger is used: no checkout of PR code,
+  # no run: steps, top-level permissions: {} (job-level permissions only as
+  # currently present), and the action stays pinned by full commit SHA.
   pull_request_target:
     types: [opened, closed, synchronize]
 
