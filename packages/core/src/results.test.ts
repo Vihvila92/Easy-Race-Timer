@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { computeResults, type ComputeEntrant } from './results.js'
 
 function entrant(partial: Partial<ComputeEntrant> & Pick<ComputeEntrant, 'entryId' | 'timeMs' | 'bib'>): ComputeEntrant {
@@ -33,8 +33,8 @@ describe('computeResults', () => {
     expect(rows.map((row) => row.rank)).toEqual(['1', '1', '3'])
   })
 
-  it('keeps rank order when the input list is shuffled', () => {
-    fc.assert(fc.property(fc.shuffledSubarray([0, 1, 2, 3, 4], { minLength: 5, maxLength: 5 }), (order) => {
+  it('keeps rank order when the input list is shuffled', async () => {
+    await fc.assert(fc.property(fc.shuffledSubarray([0, 1, 2, 3, 4], { minLength: 5, maxLength: 5 }), (order) => {
       const times = [1000, 2500, 2500, 4000, 9000]
       const people = order.map((index) => entrant({
         entryId: `e${index}`,
