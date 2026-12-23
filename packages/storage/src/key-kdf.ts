@@ -40,7 +40,7 @@ function asciiFold(value: string): string {
 
 function loadCommonPasswords(): Set<string> {
   if (commonPasswords) return commonPasswords
-  let text = ''
+  let text: string
   try {
     text = fs.readFileSync(passwordListFile(), 'utf8')
   } catch {

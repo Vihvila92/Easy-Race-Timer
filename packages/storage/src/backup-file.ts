@@ -271,7 +271,7 @@ export async function backupDatabase(db: AppDb, dest: string): Promise<void> {
       secureRemove(destKey)
     }
     if (error instanceof RaceFileError) throw error
-    throw new Error('Backup failed')
+    throw new Error('Backup failed', { cause: error })
   }
   try {
     assertBackupIntegrity(dest, db.dataKey)
@@ -280,7 +280,7 @@ export async function backupDatabase(db: AppDb, dest: string): Promise<void> {
     fs.rmSync(dest, { force: true })
     secureRemove(destKey)
     if (error instanceof Error && error.message.startsWith('Backup integrity check failed')) throw error
-    throw new Error('Backup integrity check failed')
+    throw new Error('Backup integrity check failed', { cause: error })
   }
 }
 
@@ -369,7 +369,7 @@ export function assertBackupIntegrity(file: string, dataKey: Buffer): void {
     if (result !== 'ok') throw new Error(`Backup integrity check failed: ${String(result)}`)
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Backup integrity check failed')) throw error
-    throw new Error('Backup integrity check failed')
+    throw new Error('Backup integrity check failed', { cause: error })
   } finally {
     try {
       raw?.close()

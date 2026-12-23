@@ -135,7 +135,7 @@ export function migratePlaintextFile(filePath: string, dataKey: Buffer): void {
     closeQuietly(plain)
     if (!encryptingDurable) discardEncrypting(filePath)
     if (error instanceof Error && error.message.startsWith('Plaintext race file')) throw error
-    throw new Error(`Plaintext race file ${base} could not be encrypted. Archive or delete it, then start again.`)
+    throw new Error(`Plaintext race file ${base} could not be encrypted. Archive or delete it, then start again.`, { cause: error })
   }
 }
 

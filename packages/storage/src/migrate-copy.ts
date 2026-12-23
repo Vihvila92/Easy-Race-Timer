@@ -75,7 +75,7 @@ export function migrateOnCopy(filePath: string, dataKey: Buffer, fromVersion: nu
   } catch (error) {
     if (!migrated) {
       removeMigrationTemp(tmp)
-      throw new Error('Migration failed; the original file was left unchanged.')
+      throw new Error('Migration failed; the original file was left unchanged.', { cause: error })
     }
     throw error
   }
