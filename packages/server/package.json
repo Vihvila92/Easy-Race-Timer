@@ -17,7 +17,7 @@
     "@ert/timing-sources": "workspace:*",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.0",
-    "@fastify/static": "^10.1.6",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.8",
     "pino": "^10.4.0",
