@@ -9,80 +9,14 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, mkdirSync, openSync, readSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { assertEncryptedRaceFile, chooseInstaller, healthCaptureProvesReady, packagedRaceFile, redactSecrets, tasklistShowsImage, windowsInstallerArgs } from './desktop-smoke-checks.mjs'
 
 const HEALTH_MS = 60_000
 const STOP_MS = 10_000
-
-export function chooseInstaller(platform, names) {
-  if (platform === 'macos') {
-    const dmg = names.find((name) => name.endsWith('.dmg'))
-    if (!dmg) throw new Error('macOS dmg is missing')
-    return dmg
-  }
-  if (platform === 'windows') {
-    const setup = names.find((name) => name.toLowerCase().endsWith('-setup.exe'))
-    if (!setup) throw new Error('Windows NSIS installer is missing')
-    return setup
-  }
-  if (platform === 'linux') {
-    const image = names.find((name) => name.toLowerCase().endsWith('.appimage'))
-    if (!image) throw new Error('Linux AppImage is missing')
-    return image
-  }
-  throw new Error(`No desktop smoke install for ${platform}`)
-}
-
-const PLAINTEXT_HEADER = Buffer.from('SQLite format 3\0')
-const APP_ID = 'fi.easyracetimer.app'
-
-/** A SQLCipher file does not start with the plaintext SQLite header. */
-export function sqliteHeaderIsEncrypted(header) {
-  return Buffer.isBuffer(header) && header.length >= PLAINTEXT_HEADER.length && !header.subarray(0, PLAINTEXT_HEADER.length).equals(PLAINTEXT_HEADER)
-}
-
-/** Race file the packaged shell opens. Tauri uses `data_dir` plus the bundle identifier. */
-export function packagedRaceFile(platform, env) {
-  const paths = platform === 'windows' ? path.win32 : path.posix
-  if (platform === 'macos') return paths.join(env.HOME, 'Library', 'Application Support', APP_ID, 'ert.sqlite')
-  if (platform === 'windows') {
-    const base = env.APPDATA || paths.join(env.USERPROFILE || '', 'AppData', 'Roaming')
-    return paths.join(base, APP_ID, 'ert.sqlite')
-  }
-  const base = env.XDG_DATA_HOME || paths.join(env.HOME, '.local', 'share')
-  return paths.join(base, APP_ID, 'ert.sqlite')
-}
-
-export function readFileHeader(file) {
-  const fd = openSync(file, 'r')
-  try {
-    const header = Buffer.alloc(PLAINTEXT_HEADER.length)
-    const read = readSync(fd, header, 0, header.length, 0)
-    return header.subarray(0, read)
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/** True when a loopback capture saw the health request and its JSON body. */
-export function healthCaptureProvesReady(capture) {
-  return capture.includes('/api/v1/health') && capture.includes('"version":"0.1.0"')
-}
-
-export function redactSecrets(text) {
-  return text
-    .replace(/[0-9a-f]{64}/gi, '[redacted]')
-    .replace(/(\?code=)[^&\s"']+/gi, '$1[redacted]')
-    .replace(/(ert_launch=)[^;\s"']+/gi, '$1[redacted]')
-}
-
-export function tasklistShowsImage(output, image) {
-  if (output.includes('No tasks')) return false
-  return output.toLowerCase().includes(image.toLowerCase())
-}
 
 function walk(dir, found, descend) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -181,55 +115,65 @@ function startCapture() {
   }
 }
 
-async function smokeMac(dmg) {
-  const app = installMac(dmg)
+function prepareMacApp(app) {
   spawnSync('xattr', ['-cr', app], { stdio: 'inherit' })
   const signed = spawnSync('codesign', ['--force', '--deep', '--sign', '-', app], { encoding: 'utf8' })
   if (signed.status !== 0) throw new Error(signed.stderr || 'codesign failed')
+}
+
+async function waitForCapturedHealth(capture) {
+  try {
+    await waitFor('did not observe /api/v1/health 200', async () => healthCaptureProvesReady(capture.text()))
+  } catch (error) {
+    console.error(redactSecrets(capture.text()).slice(-2000))
+    throw error
+  }
+}
+
+function terminateByName(name) {
+  const listed = spawnSync('pgrep', ['-x', name], { encoding: 'utf8' })
+  for (const pid of listed.stdout.trim().split(/\s+/).filter(Boolean)) {
+    try {
+      process.kill(Number(pid), 'SIGTERM')
+    } catch {
+      // The process can exit between pgrep and kill.
+    }
+  }
+}
+
+/** Poll while `running()` holds, for at most STOP_MS. */
+async function waitWhile(running, stepMs) {
+  const deadline = Date.now() + STOP_MS
+  while (Date.now() < deadline && running()) await sleep(stepMs)
+}
+
+async function quitMac() {
+  spawnSync('osascript', ['-e', 'tell application "Easy Race Timer" to quit'])
+  await waitWhile(() => sidecarRunningMac() || pgrepExact('easy-race-timer'), 300)
+  if (pgrepExact('easy-race-timer')) {
+    terminateByName('easy-race-timer')
+    await sleep(2000)
+  }
+  if (sidecarRunningMac()) throw new Error('sidecar still running after the app exited')
+  console.log('sidecar exited with the app')
+}
+
+async function smokeMac(dmg) {
+  const app = installMac(dmg)
+  prepareMacApp(app)
   const capture = startCapture()
   try {
     await sleep(1000)
     const opened = spawnSync('open', ['-n', app], { encoding: 'utf8' })
     if (opened.status !== 0) throw new Error(opened.stderr || 'open failed')
-    try {
-      await waitFor('did not observe /api/v1/health 200', async () => healthCaptureProvesReady(capture.text()))
-    } catch (error) {
-      console.error(redactSecrets(capture.text()).slice(-2000))
-      throw error
-    }
-  if (!sidecarRunningMac()) throw new Error('sidecar process was not running')
-  assertEncryptedRaceFile(packagedRaceFile('macos', process.env))
-  console.log('sidecar /api/v1/health returned 200')
-    spawnSync('osascript', ['-e', 'tell application "Easy Race Timer" to quit'])
-    const deadline = Date.now() + STOP_MS
-    while (Date.now() < deadline && (sidecarRunningMac() || pgrepExact('easy-race-timer'))) {
-      await sleep(300)
-    }
-    if (pgrepExact('easy-race-timer')) {
-      const listed = spawnSync('pgrep', ['-x', 'easy-race-timer'], { encoding: 'utf8' })
-      for (const pid of listed.stdout.trim().split(/\s+/).filter(Boolean)) {
-        try {
-          process.kill(Number(pid), 'SIGTERM')
-        } catch {
-          // The process can exit between pgrep and kill.
-        }
-      }
-      await sleep(2000)
-    }
-    if (sidecarRunningMac()) throw new Error('sidecar still running after the app exited')
-    console.log('sidecar exited with the app')
+    await waitForCapturedHealth(capture)
+    if (!sidecarRunningMac()) throw new Error('sidecar process was not running')
+    assertEncryptedRaceFile(packagedRaceFile('macos', process.env))
+    console.log('sidecar /api/v1/health returned 200')
+    await quitMac()
   } finally {
     capture.stop()
   }
-}
-
-/**
- * NSIS silent flags. `/D=` is last and stays unquoted.
- * Spawn the setup exe directly. `cmd.exe /c` with a quoted path that contains
- * spaces produced `'"...\Easy Race Timer_...-setup.exe"' is not recognized`.
- */
-export function windowsInstallerArgs(dest) {
-  return ['/S', `/D=${dest}`]
 }
 
 function installWindows(setup) {
@@ -302,20 +246,11 @@ async function smokeWindows(setup) {
   assertEncryptedRaceFile(packagedRaceFile('windows', process.env))
   console.log('sidecar /api/v1/health returned 200')
   spawnSync('taskkill', ['/IM', 'easy-race-timer.exe'])
-  const deadline = Date.now() + STOP_MS
-  while (Date.now() < deadline && (sidecarRunningWindows() || imageRunning('easy-race-timer.exe'))) {
-    await sleep(300)
-  }
+  await waitWhile(() => sidecarRunningWindows() || imageRunning('easy-race-timer.exe'), 300)
   if (imageRunning('easy-race-timer.exe')) spawnSync('taskkill', ['/IM', 'easy-race-timer.exe', '/T', '/F'])
   await sleep(2000)
   if (sidecarRunningWindows()) throw new Error('sidecar still running after the app exited')
   console.log('sidecar exited with the app')
-}
-
-function assertEncryptedRaceFile(file) {
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`race file was not created at ${file}`)
-  if (!sqliteHeaderIsEncrypted(readFileHeader(file))) throw new Error(`race file ${file} is not encrypted`)
-  console.log('race file is encrypted')
 }
 
 function readReady(stream) {
@@ -344,19 +279,19 @@ function readReady(stream) {
   })
 }
 
-async function smokeLinux(appimage) {
+function extractSidecar(appimage) {
   const work = path.join(os.tmpdir(), `ert-appimage-${process.pid}`)
   rmSync(work, { recursive: true, force: true })
   mkdirSync(work, { recursive: true })
   chmodSync(appimage, 0o755)
   const extracted = spawnSync(appimage, ['--appimage-extract'], { cwd: work, encoding: 'utf8' })
   if (extracted.status !== 0) throw new Error(extracted.stderr || 'AppImage extract failed')
-  const root = path.join(work, 'squashfs-root')
-  const binary = filesUnder(root).find((file) => path.basename(file).startsWith('ert-server'))
+  const binary = filesUnder(path.join(work, 'squashfs-root')).find((file) => path.basename(file).startsWith('ert-server'))
   if (!binary) throw new Error('sidecar binary was not inside the AppImage')
-  const dataDir = path.join(work, 'data')
-  mkdirSync(dataDir, { mode: 0o700 })
-  const token = randomBytes(32).toString('hex')
+  return { work, binary }
+}
+
+async function startSidecar(binary, dataDir) {
   const child = spawn(binary, [], {
     cwd: path.dirname(binary),
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -372,14 +307,16 @@ async function smokeLinux(appimage) {
   child.stderr.on('data', (chunk) => {
     stderr += chunk.toString('utf8')
   })
-  child.stdin.write(`${token}\n`)
-  let ready
+  child.stdin.write(`${randomBytes(32).toString('hex')}\n`)
   try {
-    ready = await readReady(child.stdout)
+    return { child, ready: await readReady(child.stdout) }
   } catch (error) {
     child.kill()
     throw new Error(`${error instanceof Error ? error.message : error}\n${redactSecrets(stderr)}`)
   }
+}
+
+async function checkSidecarHealth(ready) {
   const auth = await fetch(`${ready.url}/auth?code=${ready.authCode}`, { redirect: 'manual' })
   if (auth.status !== 302) throw new Error(`auth status ${auth.status}`)
   const cookie = (auth.headers.get('set-cookie') ?? '').split(';')[0]
@@ -387,9 +324,16 @@ async function smokeLinux(appimage) {
   if (health.status !== 200) throw new Error(`health status ${health.status}`)
   assertEncryptedRaceFile(ready.dbPath)
   console.log('sidecar /api/v1/health returned 200')
+}
+
+async function smokeLinux(appimage) {
+  const { work, binary } = extractSidecar(appimage)
+  const dataDir = path.join(work, 'data')
+  mkdirSync(dataDir, { mode: 0o700 })
+  const { child, ready } = await startSidecar(binary, dataDir)
+  await checkSidecarHealth(ready)
   child.stdin.end()
-  const deadline = Date.now() + STOP_MS
-  while (Date.now() < deadline && child.exitCode == null) await sleep(200)
+  await waitWhile(() => child.exitCode == null, 200)
   if (child.exitCode == null) {
     child.kill()
     throw new Error('sidecar still running after stdin closed')
