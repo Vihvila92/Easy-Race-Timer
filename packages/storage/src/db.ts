@@ -257,7 +257,7 @@ function recoverRekeyTemps(filePath: string, dataKey: Buffer): void {
   } catch (error) {
     try { raw.close() } catch { /* The handle may already be closed. */ }
     if (error instanceof RaceFileError) throw error
-    throw new Error(`Key file recovery failed for ${path.basename(filePath)}.`)
+    throw new Error(`Key file recovery failed for ${path.basename(filePath)}.`, { cause: error })
   }
 }
 

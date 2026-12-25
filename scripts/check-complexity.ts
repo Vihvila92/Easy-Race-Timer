@@ -50,7 +50,7 @@ function gitText(root: string, args: string[]): string {
     return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     const stderr = error && typeof error === 'object' && 'stderr' in error ? String(error.stderr) : ''
-    throw new Error(`git ${args.join(' ')} failed\n${stderr}`.trim())
+    throw new Error(`git ${args.join(' ')} failed\n${stderr}`.trim(), { cause: error })
   }
 }
 

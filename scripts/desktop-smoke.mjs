@@ -312,7 +312,7 @@ async function startSidecar(binary, dataDir) {
     return { child, ready: await readReady(child.stdout) }
   } catch (error) {
     child.kill()
-    throw new Error(`${error instanceof Error ? error.message : error}\n${redactSecrets(stderr)}`)
+    throw new Error(`${error instanceof Error ? error.message : error}\n${redactSecrets(stderr)}`, { cause: error })
   }
 }
 
