@@ -1,6 +1,6 @@
 # ADR 0010: Työpöytäsovellus ilman erillistä palvelinta
 
-- Tila: hyväksytty rajauksena. Asennuspakettia ei tehdä vielä.
+- Tila: Korvattu, Superseded by ADR 0015 ([0015-desktop-installers.md](0015-desktop-installers.md)).
 - Päivä: 2026-10-14
 
 ## Tausta
