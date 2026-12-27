@@ -7,22 +7,21 @@
 
 ## Context
 
-ADR 0010 accepted a thin desktop shell so club volunteers would not need a terminal, Docker, or a separate server install. It also said that an installer, signing, and a Tauri project would not be added in that version. Those limits are out of date. The release workflow builds installers ([#173](https://github.com/Vihvila92/Easy-Race-Timer/pull/173)) and the Node server ships as a Tauri sidecar ([#177](https://github.com/Vihvila92/Easy-Race-Timer/pull/177)). This ADR records those decisions and the current shell rules. Same-origin relative URLs and a thin shell carry over from ADR 0010.
+ADR 0010 accepted a thin desktop shell so club volunteers would not need a terminal, Docker, or a separate server install. It also said that an installer, signing, and a Tauri project would not be added in that version. Those limits are out of date. The release workflow builds installers ([#173](https://github.com/Vihvila92/Easy-Race-Timer/pull/173)) and the Node server ships as a Tauri sidecar ([#177](https://github.com/Vihvila92/Easy-Race-Timer/pull/177)). This ADR records those decisions and keeps the shell rules from ADR 0010 that are still in force, updated for the current sidecar.
 
 ## Decision
 
 ### Shell
 
-The shell does not need to know the race rules.
+The shell does not know the race rules.
 
 - The UI and the API share the same origin. Calls are relative. The built UI does not contain a host or a port. The Vite proxy is a local development aid only.
-- The shell clears the sidecar environment and sets `HOST=127.0.0.1`, `PORT=0`, `ERT_DATA_DIR` to the Tauri application data directory for `fi.easyracetimer.app`, and `NODE_ENV=production`. On Unix it also sets `LANG=C.UTF-8`. On Windows it keeps `SystemRoot` and `WINDIR` from the parent and leaves every other parent variable unset. A user's `ERT_DATA_DIR` or `ERT_DB` does not reach the sidecar. That desktop directory is not the command-line default from `resolveDataDir`.
-- The shell writes a per-launch token to the sidecar's standard input. The sidecar prints one `ERT_READY` line with a JSON body (`url`, `dataDir`, `dbPath`, `authCode`). The shell accepts only `http://127.0.0.1:<port>` and opens `/auth?code=…` with that single-use code. The API and the websocket then require the resulting launch credential.
+- The shell clears the sidecar's environment and sets `HOST=127.0.0.1`, `PORT=0`, `ERT_DATA_DIR` to the Tauri app data directory for `fi.easyracetimer.app`, and `NODE_ENV=production`. On Unix it also sets `LANG=C.UTF-8`. On Windows it keeps only `SystemRoot` and `WINDIR` from the parent environment.
+- The shell passes a per-launch token to the sidecar on stdin. The sidecar prints one `ERT_READY` line with a JSON body (`url`, `dataDir`, `dbPath`, `authCode`). The shell accepts only `http://127.0.0.1:<port>` and opens `/auth?code=…` with the single-use `authCode`. The API and the websocket then require the resulting launch credential.
 - The race file follows [ADR 0014](0014-encrypted-race-file.md). A backup is written every five minutes to the `backups/` folder inside the data directory.
 - When no event exists, the app shows the race-creation wizard, not an empty office view.
-- The sidecar listens on the loopback address only.
 
-A standalone server process still reads `PORT`, `HOST`, `ERT_DATA_DIR` and `ERT_DB`. With `PORT` unset or `0`, the operating system assigns a free port. A wider `HOST` is refused until a PIN is set. The command-line server opens a race file only when `NODE_ENV` is `development` or `test` and `ERT_DEV_KEY=1`. `pnpm start` does not set that opt-in, so it refuses to open a race file. Developers use `pnpm dev:server`, which loads `config/dev.env` with a fixed port, a `./data` folder and the public development key. Tests that start the server must set `ERT_DATA_DIR` to a temporary folder so the race file and its backups stay out of the developer's user directory.
+A standalone server process still reads `PORT`, `HOST`, `ERT_DATA_DIR` and `ERT_DB`, and these overrides apply only to that process, not to the desktop sidecar. With `PORT` unset or `0`, the operating system assigns a free port, and a wider `HOST` is refused until a PIN is set. `pnpm start` opens a race file only with the public development key (`NODE_ENV=development` or `test` together with `ERT_DEV_KEY=1`). Developers use `pnpm dev:server`, which loads `config/dev.env` with a fixed port, a `./data` folder and that key.
 
 ### Installers
 
@@ -63,9 +62,9 @@ Risks:
 
 Mitigations: `postject` is a devDependency and is not shipped at runtime; release jobs install with `--frozen-lockfile --ignore-scripts`, so the lockfile integrity hash fixes the package contents; its only dependency is `commander` 9.5.0; release assets carry checksums and build-provenance and SBOM attestations (see [docs/release.md](../release.md)).
 
-Upgrade plan: the pin is assessed when a stable `postject` release is published or when there is a Node major bump in `engines`, whichever comes first. The DevOps owner, who owns this risk, assesses the bump and tracks it in the weekly maintenance check. The security reviewer reviews the security of a bump. The bump is accepted through the ordinary pull-request process. Any change of the `postject` version, or a move to Node's own SEA tooling, requires a security review. A Node major bump in `engines` includes a check of whether Node's built-in SEA build (`node --build-sea`, added in Node 25.5.0 per the [Node.js documentation](https://nodejs.org/api/single-executable-applications.html)) can replace `postject`. Until a bump is accepted, the pin stays at `1.0.0-alpha.6` and must keep matching the lockfile.
+Upgrade plan: the pin is assessed when a stable `postject` release is published or when the sidecar's Node major version (`NODE_VERSION` in `scripts/sidecar-plan.ts`) is raised, whichever comes first. The DevOps owner, who owns this risk, assesses the bump and tracks it in the weekly maintenance check. The security reviewer reviews the security of a bump. A `postject` bump is reviewed as its own change through the ordinary pull-request process. Any change of the `postject` version, or a move to Node's own SEA tooling, requires a security review. Raising the sidecar's Node major version includes a check of whether Node's built-in SEA build (`node --build-sea`, added in Node 25.5.0 per the [Node.js documentation](https://nodejs.org/api/single-executable-applications.html)) can replace `postject`. Until a bump is accepted, the pin stays at `1.0.0-alpha.6` and must keep matching the lockfile.
 
 ## Consequences
 
-- ADR 0010 is superseded. Its "no installer yet" limit no longer applies. The shell rules above remain in force.
+- ADR 0010 is superseded. Its "no installer yet" limit no longer applies. The Shell section above replaces its shell rules.
 - Changes to installer targets, signing, or the sidecar layout belong in a new ADR or an update to this one, and in `docs/release.md` when the procedure changes.
