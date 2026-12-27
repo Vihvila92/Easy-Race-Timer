@@ -7,7 +7,7 @@ Release-työnkulku (`.github/workflows/release.yml`) rakentaa työpöytäohjelma
 | Käynnistys | Tulos |
 |---|---|
 | Actions → Release → Run workflow | Kuivaharjoitus. Asentimet ovat työnkulun artefakteja. GitHub-julkaisua ei tehdä. |
-| Pull request, joka muuttaa sidecaria, savutestiä, julkaisuskriptejä, pakettiluetteloa, lukitustiedostoa, Node- tai Rust-työkaluketjua, `src-tauri/`-hakemistoa tai tätä työnkulkua | Asenninmatriisi (Linux, macOS universal, Windows) ja sidecarin savutesti. Ei `release`-ympäristöä, ei allekirjoitusta eikä GitHub-julkaisua. |
+| Pull request, joka muuttaa sidecaria, savutestiä, julkaisuskriptejä, pakettiluetteloa, lukitustiedostoa, Node- tai Rust-työkaluketjua, `src-tauri/`-hakemistoa tai tätä työnkulkua | Asenninmatriisi (Linux, macOS universal, Windows) ja sidecarin savutesti. Ei `release`-ympäristöä, ei päivityksen allekirjoitusta eikä GitHub-julkaisua. |
 | Työnnetty `v*`-tagi, esimerkiksi `v0.1.0` | GitHub-julkaisu, jossa ovat asentimet, päivitystiedostot, tarkistussummat ja SBOM:t. |
 
 Kuivaharjoituksen tiedostot ovat ajon sivulla artefakteissa `installers-linux`, `installers-macos`, `installers-windows` ja yhdistetyssä `release-assets`-artefaktissa. `release-assets` sisältää myös `checksums.txt`-tiedoston ja molemmat SBOM:t. Pull requestin artefaktit ovat vain `installers-linux`, `installers-macos` ja `installers-windows`. Se ei aja SBOM-, bundle-, sign-, publish- eikä verify-työtä.
@@ -24,11 +24,28 @@ Maksullista Applen notarisointia tai Windowsin varmennetta ei käytetä. Tässä
 
 ### macOS Gatekeeper
 
-Jos macOS ilmoittaa, ettei ohjelmaa voi avata koska kehittäjää ei voida varmistaa, napsauta ohjelmaa oikealla painikkeella ja valitse **Open** (suomeksi **Avaa**), sitten uudelleen **Open** / **Avaa**.
+Jos macOS ilmoittaa, että ohjelma vahingoittaa tietokonettasi tai että ohjelma on vaurioitunut, älä avaa ohjelmaa. Jos macOS ilmoittaa, ettei ohjelmaa voi avata, koska kehittäjää ei voida varmistaa, sulje varoitus. Ohita tämä varoitus vain, jos latasit asentimen projektin omasta GitHub-tietovarastosta (`Vihvila92/Easy-Race-Timer`), saman tietovaraston `main`-haaran ajon CI-artefaktista tai projektin itse ylläpitämästä testikanavasta. Jos käytössä on macOS 15 tai uudempi, avaa **System Settings** (suomeksi **Järjestelmäasetukset**), valitse **Privacy & Security** (suomeksi **Tietosuoja ja suojaus**) ja selaa alas kohtaan **Security** (suomeksi **Suojaus**). Valitse **Open Anyway** (suomeksi **Avaa kuitenkin**). Jos siinä näkyy sen sijaan **Open** (suomeksi **Avaa**), valitse ensin se ja sitten **Open Anyway** / **Avaa kuitenkin**. Anna kirjautumissalasanasi ja valitse **OK**. Jos varoitus tulee uudelleen näyttöön, valitse **Open** / **Avaa**. Painike **Open Anyway** / **Avaa kuitenkin** on käytettävissä noin tunnin sen jälkeen, kun olet yrittänyt avata ohjelman. Jos et näe sitä, yritä avata ohjelma uudelleen ja palaa näihin asetuksiin. Jos käytössä on macOS 14 tai aiempi, napsauta ohjelmaa oikealla painikkeella ja valitse **Open** / **Avaa**, sitten uudelleen **Open** / **Avaa**. Tämän jälkeen ohjelma aukeaa kaksoisnapsauttamalla.
 
 ### Windows SmartScreen
 
 Jos Windows SmartScreen ilmoittaa tuntemattomasta ohjelmasta, valitse **More info** (suomeksi **Lisätietoja**) ja sitten **Run anyway** (suomeksi **Suorita silti**).
+
+### macOS:n Hardened Runtime ja sidecar
+
+Paketoitu `ert-server`-sidecar on Node.js:n yksittäinen suoritettava tiedosto. Hardened Runtimen alla se tarvitsee kaksi entitlement-oikeutta: `com.apple.security.cs.allow-jit` V8:n JIT-kääntäjää varten ja `com.apple.security.cs.disable-library-validation`, jotta se voi ladata ajonaikana purkamansa natiivimoduulit. Ohjelman pääbinääri ei saa entitlement-oikeuksia. `com.apple.security.cs.disable-library-validation` on väliaikainen ratkaisu ad-hoc-allekirjoitusta varten, ja se on poistettava, jos projekti siirtyy Developer ID -allekirjoitukseen.
+
+Taurin paketointi allekirjoittaa jokaisen sidecarin uudelleen, ja sillä on vain yksi yhteinen entitlement-asetus, `bundle.macOS.entitlements`. Siksi ennen paketointia tehty sidecarin allekirjoitus ei säily. Release-työnkulku rakentaa macOS:llä vain `.app`-paketin (`--bundles app`) ja ajaa sille sen jälkeen skriptin `scripts/release-macos-sign.ts`. Skripti:
+
+1. allekirjoittaa tiedoston `Contents/MacOS/ert-server` ad-hoc-allekirjoituksella käyttäen valitsinta `--options runtime` ja tiedostoa `src-tauri/sidecar-entitlements.plist`;
+2. allekirjoittaa `.app`-paketin uudelleen ad-hoc-allekirjoituksella ja valitsimella `--options runtime`, ilman entitlement-oikeuksia ja ilman `--deep`-valitsinta;
+3. tarkistaa tuloksen komennolla `codesign --verify --deep --strict`;
+4. luo `.dmg`-tiedoston `hdiutil`-komennolla samasta `.app`-paketista ja lisää siihen linkin kansioon `/Applications`.
+
+`.dmg` tallennetaan polkuun `bundle/dmg/<tuote>_<versio>_universal.dmg`, joka on sama nimi kuin Taurin aiemmin käyttämä. Versio luetaan rakennetun ohjelman `CFBundleShortVersionString`-kentästä, joten tagikäännös, joka korvaa version, saa oikean nimen. Päivitysarkisto `.app.tar.gz` pakataan sen jälkeen samasta `.app`-paketista. Valitsimella `--sign-only` skripti pysähtyy vaiheen 3 jälkeen eikä luo `.dmg`-tiedostoa. Skripti kieltäytyy ajamasta, jos `signingIdentity` ei ole `-` tai jos `bundle.macOS.entitlements` on asetettu.
+
+Pelkkä paikallinen `pnpm tauri build` macOS:llä ei aja tätä skriptiä, joten sen sidecarissa on Hardened Runtime mutta ei entitlement-oikeuksia. Kun haluat kokeilla allekirjoitettua ohjelmaa, käytä Release-työnkulun `.dmg`-tiedostoa tai käännä paikallisesti komennolla `pnpm tauri build --bundles app` ja aja sen jälkeen `pnpm exec tsx scripts/release-macos-sign.ts --sign-only "src-tauri/target/release/bundle/macos/Easy Race Timer.app"`.
+
+macOS:n savutesti kopioi `.app`-paketin `.dmg`-tiedostosta ja käynnistää sen allekirjoittamatta sitä uudelleen. Ennen karanteenimääreiden poistoa se ajaa komennon `codesign --verify --deep --strict` ja tarkistaa `.app`-paketin ja `ert-server`-tiedoston molemmat arkkitehtuurit (`arm64` ja `x86_64`): Hardened Runtime on päällä, sidecarilla on täsmälleen nuo kaksi entitlement-oikeutta, pääbinäärillä ei ole yhtään, eikä mukana ole mitään oikeuksista `com.apple.security.cs.allow-dyld-environment-variables`, `com.apple.security.cs.disable-executable-page-protection` ja `com.apple.security.get-task-allow`. Se tarkistaa myös, että `.app.tar.gz`-arkiston `.app`-paketilla ja `ert-server`-tiedostolla on sama CDHash kuin `.dmg`-tiedoston sisällä olevilla.
 
 ## Tarkista tagattu julkaisu
 

@@ -7,7 +7,7 @@ The Release workflow (`.github/workflows/release.yml`) builds the desktop app fo
 | How it starts | What you get |
 |---|---|
 | Actions → Release → Run workflow | A dry run. Installers are workflow artifacts. No GitHub Release is created. |
-| A pull request that changes the sidecar, the smoke test, the release scripts, a package manifest, the lockfile, the Node or Rust toolchain, `src-tauri/`, or this workflow | The installer matrix (Linux, macOS universal, Windows) and the sidecar smoke test. No `release` environment, no signing, and no GitHub Release. |
+| A pull request that changes the sidecar, the smoke test, the release scripts, a package manifest, the lockfile, the Node or Rust toolchain, `src-tauri/`, or this workflow | The installer matrix (Linux, macOS universal, Windows) and the sidecar smoke test. No `release` environment, no updater signing, and no GitHub Release. |
 | A pushed `v*` tag, for example `v0.1.0` | A GitHub Release with the installers, updater files, checksums and SBOMs. |
 
 Artifacts from a dry run are on the workflow run page, in `installers-linux`, `installers-macos`, `installers-windows` and the combined `release-assets` artifact. `release-assets` also contains `checksums.txt` and the two SBOMs. A pull request uploads the three `installers-*` artifacts only. It does not run the SBOM, bundle, sign, publish, or verify jobs.
@@ -24,11 +24,28 @@ Paid Apple notarization and a paid Windows certificate are not used. The install
 
 ### macOS Gatekeeper
 
-If macOS says the app cannot be opened because the developer cannot be verified, right-click the app and choose **Open**, then **Open** again.
+If macOS says the app will damage your computer or that the app is damaged, do not open the app. If macOS says the app cannot be opened because the developer cannot be verified, close the warning. Override this warning only if you downloaded the installer from the project's own GitHub repository (`Vihvila92/Easy-Race-Timer`), from a CI artifact of a run on that repository's `main` branch, or from a test channel run by the project itself. On macOS 15 or later, open **System Settings**, choose **Privacy & Security** and scroll down to **Security**. Choose **Open Anyway** (if **Open** is shown there instead, choose **Open** and then **Open Anyway**). Enter your login password and choose **OK**. If the warning appears again, choose **Open**. The **Open Anyway** button is available for about an hour after you try to open the app. If you do not see it, try to open the app again and return to these settings. On macOS 14 or earlier, right-click the app and choose **Open**, then **Open** again. After this, the app opens by double-clicking.
 
 ### Windows SmartScreen
 
 If Windows SmartScreen says the app is unrecognized, choose **More info**, then **Run anyway**.
+
+### macOS Hardened Runtime and the sidecar
+
+The bundled `ert-server` sidecar is a Node.js single executable. Under Hardened Runtime it needs two entitlements: `com.apple.security.cs.allow-jit` for the V8 JIT compiler, and `com.apple.security.cs.disable-library-validation` to load the native modules it extracts at runtime. The main app binary gets no entitlements. `com.apple.security.cs.disable-library-validation` is temporary for ad-hoc signing and must be removed if the project moves to Developer ID signing.
+
+Tauri's bundler re-signs every sidecar and has only one shared entitlements setting, `bundle.macOS.entitlements`, so a sidecar signature written before bundling does not survive. The Release workflow therefore builds only the `.app` on macOS (`--bundles app`) and then runs `scripts/release-macos-sign.ts` on it. The script:
+
+1. signs `Contents/MacOS/ert-server` ad hoc with `--options runtime` and `src-tauri/sidecar-entitlements.plist`;
+2. signs the `.app` again ad hoc with `--options runtime`, without entitlements and without `--deep`;
+3. verifies the result with `codesign --verify --deep --strict`;
+4. creates the `.dmg` with `hdiutil` from that same `.app`, together with a link to `/Applications`.
+
+The `.dmg` is written to `bundle/dmg/<product>_<version>_universal.dmg`, the name Tauri used before. The version is `CFBundleShortVersionString` from the built app, so a tag build that overlays the version gets the right name. The updater archive `.app.tar.gz` is packed afterwards from the same `.app`. With `--sign-only`, the script stops after step 3 and creates no `.dmg`. The script refuses to run if `signingIdentity` is not `-` or if `bundle.macOS.entitlements` is set.
+
+A plain local `pnpm tauri build` on macOS does not run this script, so its sidecar has Hardened Runtime and no entitlements. To test the signed app, use the `.dmg` from the Release workflow, or build locally with `pnpm tauri build --bundles app` and then run `pnpm exec tsx scripts/release-macos-sign.ts --sign-only "src-tauri/target/release/bundle/macos/Easy Race Timer.app"`.
+
+The macOS smoke test copies the `.app` out of the `.dmg` and launches it without re-signing it. Before it clears the quarantine attributes, it runs `codesign --verify --deep --strict` and checks both architectures (`arm64` and `x86_64`) of the `.app` and of `ert-server`: Hardened Runtime is on, the sidecar has exactly the two entitlements, the main binary has none, and none of `com.apple.security.cs.allow-dyld-environment-variables`, `com.apple.security.cs.disable-executable-page-protection` and `com.apple.security.get-task-allow` is present. It also checks that the `.app` and `ert-server` in the `.app.tar.gz` have the same CDHash as those in the `.dmg`.
 
 ## Check a tagged release
 

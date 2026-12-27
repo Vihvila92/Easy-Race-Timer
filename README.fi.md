@@ -63,7 +63,7 @@ pnpm tauri dev
 pnpm tauri build --bundles appimage,deb   # Linux: AppImage + .deb
 ```
 
-Pakettimuodot: Windows `msi` ja `nsis`, macOS universal `dmg` (ad-hoc-allekirjoitus, ei notarisointia), Linux `appimage` ja `deb`. Maksullista Applen tai Windowsin varmennetta ei ole. Release-työnkulku rakentaa asentimet ja `v*`-tagista GitHub-julkaisun. Pakollinen `check`-ajo ei rakenna sidecar-tiedostoa eikä asenninta. Tarkistus, Gatekeeper ja SmartScreen: [docs/release.fi.md](docs/release.fi.md). Päivittäjä (#136) ei kuulu tähän kuoreen.
+Pakettimuodot: Windows `msi` ja `nsis`, macOS universal `dmg` (ad-hoc-allekirjoitus, ei notarisointia), Linux `appimage` ja `deb`. Maksullista Applen tai Windowsin varmennetta ei ole. Release-työnkulku rakentaa asentimet ja `v*`-tagista GitHub-julkaisun. Pakollinen `check`-ajo ei rakenna sidecar-tiedostoa eikä asenninta. Tarkistus, Gatekeeper, SmartScreen ja macOS-sidecarin allekirjoitusvaihe: [docs/release.fi.md](docs/release.fi.md). Päivittäjä (#136) ei kuulu tähän kuoreen.
 
 ## Testit
 

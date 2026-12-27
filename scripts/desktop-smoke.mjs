@@ -13,6 +13,7 @@ import { chmodSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { checkMacSignatures, checkUpdaterArchive, findApp } from './desktop-smoke-macos.mjs'
 import { assertEncryptedRaceFile, chooseInstaller, healthCaptureProvesReady, packagedRaceFile, redactSecrets, tasklistShowsImage, windowsInstallerArgs } from './desktop-smoke-checks.mjs'
 
 const HEALTH_MS = 60_000
@@ -73,23 +74,14 @@ function installMac(dmg) {
   const attached = spawnSync('hdiutil', ['attach', '-nobrowse', '-mountpoint', mount, dmg], { encoding: 'utf8' })
   if (attached.status !== 0) throw new Error(attached.stderr || 'hdiutil attach failed')
   try {
-    const found = []
-    const scan = (dir) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue
-        const full = path.join(dir, entry.name)
-        if (entry.name.endsWith('.app')) found.push(full)
-        else scan(full)
-      }
-    }
-    scan(mount)
-    const bundle = found[0]
+    const bundle = findApp(mount)
     if (!bundle) throw new Error(`No .app in ${dmg}`)
     const destRoot = path.join(os.tmpdir(), 'ert-smoke-app')
     rmSync(destRoot, { recursive: true, force: true })
     mkdirSync(destRoot, { recursive: true })
     const installed = path.join(destRoot, path.basename(bundle))
-    const copied = spawnSync('cp', ['-R', bundle, installed], { encoding: 'utf8' })
+    // ditto keeps the code signature and extended attributes of the bundle.
+    const copied = spawnSync('ditto', [bundle, installed], { encoding: 'utf8' })
     if (copied.status !== 0) throw new Error(copied.stderr || 'failed to copy the app')
     return installed
   } finally {
@@ -115,10 +107,9 @@ function startCapture() {
   }
 }
 
-function prepareMacApp(app) {
+/** Remove quarantine only. The shipped signature and Hardened Runtime stay as built. */
+function clearMacQuarantine(app) {
   spawnSync('xattr', ['-cr', app], { stdio: 'inherit' })
-  const signed = spawnSync('codesign', ['--force', '--deep', '--sign', '-', app], { encoding: 'utf8' })
-  if (signed.status !== 0) throw new Error(signed.stderr || 'codesign failed')
 }
 
 async function waitForCapturedHealth(capture) {
@@ -158,9 +149,11 @@ async function quitMac() {
   console.log('sidecar exited with the app')
 }
 
-async function smokeMac(dmg) {
+async function smokeMac(dmg, archive) {
   const app = installMac(dmg)
-  prepareMacApp(app)
+  // Verify the shipped signature before quarantine attributes are cleared.
+  checkUpdaterArchive(archive, checkMacSignatures(app))
+  clearMacQuarantine(app)
   const capture = startCapture()
   try {
     await sleep(1000)
@@ -354,7 +347,11 @@ async function main() {
   const names = filesUnder(dist).map((file) => path.relative(dist, file))
   const installer = path.resolve(dist, chooseInstaller(platform, names))
   if (!statSync(installer).isFile()) throw new Error(`installer is missing: ${installer}`)
-  if (platform === 'macos') await smokeMac(installer)
+  if (platform === 'macos') {
+    const archive = names.find((name) => name.endsWith('.app.tar.gz'))
+    if (!archive) throw new Error('macOS updater archive (.app.tar.gz) is missing')
+    await smokeMac(installer, path.resolve(dist, archive))
+  }
   else if (platform === 'windows') await smokeWindows(installer)
   else if (platform === 'linux') await smokeLinux(installer)
   else throw new Error(`No desktop smoke install for ${platform}`)
