@@ -41,6 +41,14 @@ When this ADR was written, no `v*` tag and no GitHub Release had been published.
 
 The desktop app bundles the Node 22.23.3 server as a Tauri `externalBin` sidecar (#177). The shell starts that sidecar and opens the window on the loopback origin the server reports. The required `check` job does not build the sidecar or the installers.
 
+### macOS Hardened Runtime for the sidecar
+
+The macOS `.app` is ad-hoc signed with Hardened Runtime. The `ert-server` sidecar needs `com.apple.security.cs.allow-jit` and `com.apple.security.cs.disable-library-validation`, and the main binary gets no entitlements. `com.apple.security.cs.disable-library-validation` is temporary for ad-hoc signing and must be removed if the project moves to Developer ID signing.
+
+tauri-bundler 2.10.3 re-signs each `externalBin` and takes entitlements only from the single setting `bundle.macOS.entitlements`, which would also give them to the main binary. Entitlements added in `scripts/build-sidecar.ts` would therefore not survive bundling, so that script does not add them. Instead, the Release workflow builds only `--bundles app` on macOS and runs `scripts/release-macos-sign.ts` on the `.app`. The script signs `Contents/MacOS/ert-server` with `src-tauri/sidecar-entitlements.plist` and `--options runtime`, signs the `.app` again with `--options runtime`, without `--deep` and without entitlements, and verifies the result. It then builds the `.dmg` with `hdiutil` from that `.app`, with a link to `/Applications` and the same file name Tauri used. The version in the name is read from the built app. `--sign-only` stops after signing and verification. The updater archive is packed from the same `.app`. The script fails if `signingIdentity` is not `-` or if `bundle.macOS.entitlements` is set.
+
+A plain local `pnpm tauri build` on macOS skips this step, so its sidecar has no entitlements. The macOS smoke test launches the unmodified `.app` from the `.dmg` and checks the signatures of both architectures. Details: [docs/release.md](../release.md).
+
 ### Updater signing
 
 Updater archives for a tagged `v*` release are signed only by the `sign` job, and only from the GitHub Environment named `release`. Installer jobs and dry runs do not receive the private key and do not use that environment.

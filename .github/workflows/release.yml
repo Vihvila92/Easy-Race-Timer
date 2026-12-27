@@ -64,8 +64,8 @@ jobs:
             target: ""
           - platform: macos
             os: macos-15
-            # app keeps the .app. A dmg-only bundle deletes it, and the updater archive is that .app.
-            bundles: app,dmg
+            # Only the .app. scripts/release-macos-sign.ts signs it and builds the .dmg from it.
+            bundles: app
             target: universal-apple-darwin
           - platform: windows
             os: windows-2022
@@ -159,6 +159,11 @@ jobs:
             args+=(--target "${{ matrix.target }}")
           fi
           pnpm exec tauri "${args[@]}"
+      # After bundling, because tauri-bundler re-signs the sidecar without entitlements.
+      # The .dmg and the updater archive are both made from the re-signed .app.
+      - name: Sign the macOS app and build the dmg
+        if: matrix.platform == 'macos'
+        run: pnpm exec tsx scripts/release-macos-sign.ts "src-tauri/target/universal-apple-darwin/release/bundle/macos/Easy Race Timer.app"
       - name: Pack unsigned updater archives
         run: pnpm exec tsx scripts/release-assets.ts pack --target src-tauri/target --platform ${{ matrix.platform }}
       - name: Collect installers
@@ -449,7 +454,7 @@ jobs:
           Easy Race Timer VERSION
 
           The installers are not notarized and do not use a paid Windows code-signing certificate.
-          On macOS, if Gatekeeper blocks the app, right-click it and choose Open.
+          If macOS says the app will damage your computer or that the app is damaged, do not open the app. If macOS says the app cannot be opened because the developer cannot be verified, close the warning. Override this warning only if you downloaded the installer from the project's own GitHub repository (Vihvila92/Easy-Race-Timer), from a CI artifact of a run on that repository's main branch, or from a test channel run by the project itself. On macOS 15 or later, go to System Settings > Privacy & Security > Security. Choose Open Anyway (or Open, then Open Anyway), enter your login password and choose OK. If the warning appears again, choose Open. Open Anyway is available for about an hour after you try to open the app. On macOS 14 or earlier, right-click the app and choose Open, then Open again.
           On Windows, if SmartScreen appears, choose More info, then Run anyway.
 
           Verify the download:

@@ -63,7 +63,7 @@ pnpm tauri dev
 pnpm tauri build --bundles appimage,deb   # Linux: AppImage + .deb
 ```
 
-Bundle targets: Windows `msi` + `nsis`, macOS universal `dmg` (ad-hoc signed, not notarized), Linux `appimage` + `deb`. Installers have no paid Apple or Windows certificate. The Release workflow builds them and, for a `v*` tag, publishes the GitHub Release. The required `check` job does not build the sidecar or the installers. Verification, Gatekeeper and SmartScreen: [docs/release.md](docs/release.md). The updater (#136) is not part of this shell.
+Bundle targets: Windows `msi` + `nsis`, macOS universal `dmg` (ad-hoc signed, not notarized), Linux `appimage` + `deb`. Installers have no paid Apple or Windows certificate. The Release workflow builds them and, for a `v*` tag, publishes the GitHub Release. The required `check` job does not build the sidecar or the installers. Verification, Gatekeeper, SmartScreen and the macOS sidecar signing step: [docs/release.md](docs/release.md). The updater (#136) is not part of this shell.
 
 ## Tests
 

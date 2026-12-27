@@ -115,7 +115,8 @@ describe('release workflow checkout and runners', () => {
     expect(release).toContain('ubuntu-22.04')
     expect(release).toContain('ubuntu-24.04')
     expect(release).toContain('macos-15')
-    expect(release).toContain('bundles: app,dmg')
+    expect(release).toContain('bundles: app\n')
+    expect(release).not.toContain('bundles: app,dmg')
     expect(release).toContain('windows-2022')
     expect(job('bundle')).toContain('pnpm install --frozen-lockfile --ignore-scripts')
     expect(job('bundle')).toContain('pnpm rebuild esbuild')
@@ -246,5 +247,24 @@ describe('check job', () => {
     expect(ci).not.toContain('build:sidecar')
     expect(ci).not.toContain('attest')
     expect(ci).toContain('cargo clippy --all-targets --locked -- -D warnings')
+  })
+})
+
+describe('macOS signing order', () => {
+  it('builds the app, signs it and builds the dmg, then packs and collects', () => {
+    const installers = job('installers')
+    const steps = [
+      '- name: Build Tauri bundles',
+      '- name: Sign the macOS app and build the dmg',
+      '- name: Pack unsigned updater archives',
+      '- name: Collect installers',
+    ].map((name) => installers.indexOf(name))
+    expect(steps.every((index) => index >= 0)).toBe(true)
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps)
+    const sign = installers.slice(steps[1], steps[2])
+    expect(sign).toContain("if: matrix.platform == 'macos'")
+    expect(sign).toContain('scripts/release-macos-sign.ts')
+    expect(sign).toContain('universal-apple-darwin/release/bundle/macos/Easy Race Timer.app')
+    expect(installers).not.toContain('tauri bundle')
   })
 })

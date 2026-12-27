@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { assertSignature, cdHash, entitlementKeys, hasHardenedRuntime } from './desktop-smoke-macos.mjs'
 import { assertEncryptedRaceFile, chooseInstaller, healthCaptureProvesReady, packagedRaceFile, redactSecrets, sqliteHeaderIsEncrypted, tasklistShowsImage, windowsInstallerArgs } from './desktop-smoke-checks.mjs'
 
 // The smoke script starts processes only from main(). Importing it must not reach them.
@@ -136,5 +137,96 @@ describe('desktop smoke script', () => {
     expect(logs).not.toHaveBeenCalled()
     expect(fs.readdirSync(scratch)).toEqual([])
     expect(fs.readdirSync(process.cwd()).sort()).toEqual(cwdBefore)
+  })
+})
+
+const display = (flags: string, hash = 'a'.repeat(40)) =>
+  `Executable=/Applications/Easy Race Timer.app/Contents/MacOS/ert-server
+Identifier=ert-server
+CodeDirectory v=20500 size=1000 flags=${flags} hashes=10+7 location=embedded
+Signature=adhoc
+CDHash=${hash}
+`
+
+const sidecarPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>
+`
+
+describe('macOS signature checks', () => {
+  it('reads Hardened Runtime from the CodeDirectory flags', () => {
+    expect(hasHardenedRuntime(display('0x10002(adhoc,runtime)'))).toBe(true)
+    expect(hasHardenedRuntime(display('0x2(adhoc)'))).toBe(false)
+    expect(() => hasHardenedRuntime('Executable=/x\nSignature=adhoc\n')).toThrow('no CodeDirectory flags')
+  })
+
+  it('reads entitlement keys and treats empty output as no entitlements', () => {
+    expect(entitlementKeys(sidecarPlist)).toEqual([
+      'com.apple.security.cs.allow-jit',
+      'com.apple.security.cs.disable-library-validation',
+    ])
+    expect(entitlementKeys('')).toEqual([])
+    expect(() => entitlementKeys('[Dict]\n\t[Key] com.apple.security.cs.allow-jit\n')).toThrow('not an XML plist')
+    expect(() => entitlementKeys('<?xml version="1.0"?><plist><dict><key>a</key>')).toThrow('truncated')
+    const disabled = sidecarPlist.replace('<key>com.apple.security.cs.allow-jit</key>\n\t<true/>', '<key>com.apple.security.cs.allow-jit</key>\n\t<false/>')
+    expect(disabled).toContain('<false/>')
+    expect(() => entitlementKeys(disabled)).toThrow('not set to true')
+    expect(() => assertSignature('sidecar', 'sidecar', display('0x10000(runtime)') + disabled)).toThrow('not set to true')
+  })
+
+  it('accepts exactly the sidecar keys and no entitlements on the main binary', () => {
+    expect(assertSignature('sidecar', 'sidecar', display('0x10000(runtime)') + sidecarPlist)).toBe('a'.repeat(40))
+    expect(assertSignature('app', 'app', display('0x10000(runtime)'))).toBe('a'.repeat(40))
+  })
+
+  it('rejects a missing runtime flag, wrong keys, and entitlements on the main binary', () => {
+    expect(() => assertSignature('sidecar', 'sidecar', display('0x2(adhoc)') + sidecarPlist)).toThrow('Hardened Runtime')
+    expect(() => assertSignature('sidecar', 'sidecar', display('0x10000(runtime)'))).toThrow('expected exactly')
+    const extra = sidecarPlist.replace('</dict>', '\t<key>com.apple.security.cs.allow-unsigned-executable-memory</key>\n\t<true/>\n</dict>')
+    expect(() => assertSignature('sidecar', 'sidecar', display('0x10000(runtime)') + extra)).toThrow('expected exactly')
+    expect(() => assertSignature('app', 'app', display('0x10000(runtime)') + sidecarPlist)).toThrow('main binary has entitlements')
+  })
+
+  it.each([
+    'com.apple.security.cs.allow-dyld-environment-variables',
+    'com.apple.security.cs.disable-executable-page-protection',
+    'com.apple.security.get-task-allow',
+  ])('rejects the forbidden entitlement %s on either binary', (key) => {
+    const plist = sidecarPlist.replace('</dict>', `\t<key>${key}</key>\n\t<true/>\n</dict>`)
+    expect(() => assertSignature('sidecar', 'sidecar', display('0x10000(runtime)') + plist)).toThrow('forbidden')
+    expect(() => assertSignature('app', 'app', display('0x10000(runtime)') + plist)).toThrow('forbidden')
+  })
+
+})
+
+describe('macOS signature check edge cases', () => {
+  it('requires exactly one CDHash', () => {
+    expect(cdHash(display('0x10000(runtime)', 'b'.repeat(40)))).toBe('b'.repeat(40))
+    expect(() => cdHash('Signature=adhoc')).toThrow('CDHash')
+    expect(() => cdHash(`CDHash=${'a'.repeat(40)}\nCDHash=${'b'.repeat(40)}\n`)).toThrow('CDHash')
+  })
+
+  it('never re-signs the app and verifies before clearing quarantine', () => {
+    const smoke = fs.readFileSync('scripts/desktop-smoke.mjs', 'utf8')
+    const checks = fs.readFileSync('scripts/desktop-smoke-macos.mjs', 'utf8')
+    for (const source of [smoke, checks]) {
+      expect(source).not.toContain('--force')
+      expect(source).not.toMatch(/codesign[^\n]*--sign/)
+    }
+    const mac = smoke.slice(smoke.indexOf('async function smokeMac'), smoke.indexOf('function installWindows'))
+    expect(mac.indexOf('checkMacSignatures(app)')).toBeGreaterThan(-1)
+    expect(mac.indexOf('checkMacSignatures(app)')).toBeLessThan(mac.indexOf('clearMacQuarantine(app)'))
+    expect(mac.indexOf('clearMacQuarantine(app)')).toBeLessThan(mac.indexOf("'open'"))
+    expect(checks).toContain("'--verify', '--deep', '--strict'")
+    expect(smoke).toContain('.app.tar.gz')
+    expect(smoke).toContain("spawnSync('ditto', [bundle, installed]")
+    expect(smoke).not.toContain("'cp'")
   })
 })
