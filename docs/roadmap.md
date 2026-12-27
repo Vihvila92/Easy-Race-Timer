@@ -20,7 +20,7 @@ Kuori voi jäädä ohueksi, koska nämä ovat jo voimassa:
 - Ensimmäinen näkymä on kolmen vaiheen ohjattu kisan luonti: nimi ja päivä, matkat, vahvistus. Sen jälkeen ohjelma ohjaa ilmoittautumisten tuontiin.
 - Kehittäjän `pnpm`-komennot jäävät tähän repoon. Ne eivät ole seuralaisen polku.
 
-Päätös: [adr/0010-tyopoytasovellus.md](adr/0010-tyopoytasovellus.md).
+Päätös: [adr/0015-desktop-installers.md](adr/0015-desktop-installers.md).
 
 ## Myöhemmin
 
