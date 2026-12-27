@@ -7,21 +7,22 @@
 
 ## Context
 
-ADR 0010 accepted a thin desktop shell so club volunteers would not need a terminal, Docker, or a separate server install. It also said that an installer, signing, and a Tauri project would not be added in that version. Those limits are out of date. The release workflow builds installers ([#173](https://github.com/Vihvila92/Easy-Race-Timer/pull/173)) and the Node server ships as a Tauri sidecar ([#177](https://github.com/Vihvila92/Easy-Race-Timer/pull/177)). This ADR records those decisions and keeps the shell rules from ADR 0010 that are still in force.
+ADR 0010 accepted a thin desktop shell so club volunteers would not need a terminal, Docker, or a separate server install. It also said that an installer, signing, and a Tauri project would not be added in that version. Those limits are out of date. The release workflow builds installers ([#173](https://github.com/Vihvila92/Easy-Race-Timer/pull/173)) and the Node server ships as a Tauri sidecar ([#177](https://github.com/Vihvila92/Easy-Race-Timer/pull/177)). This ADR records those decisions and the current shell rules. Same-origin relative URLs and a thin shell carry over from ADR 0010.
 
 ## Decision
 
-### Shell (still as in ADR 0010)
+### Shell
 
 The shell does not need to know the race rules.
 
 - The UI and the API share the same origin. Calls are relative. The built UI does not contain a host or a port. The Vite proxy is a local development aid only.
-- With `PORT` unset or `0`, the operating system assigns a free port. The process prints one `ERT_READY` line and a JSON body (`url`, `dataDir`, `dbPath`). The shell opens the window at that URL.
-- The default data directory is the operating system's per-user application data directory. `ERT_DATA_DIR` changes the directory, `ERT_DB` changes the file. The race file follows [ADR 0014](0014-encrypted-race-file.md). A backup is written every five minutes to the `backups/` folder inside the data directory.
+- The shell clears the sidecar environment and sets `HOST=127.0.0.1`, `PORT=0`, `ERT_DATA_DIR` to the Tauri application data directory for `fi.easyracetimer.app`, and `NODE_ENV=production`. On Unix it also sets `LANG=C.UTF-8`. On Windows it keeps `SystemRoot` and `WINDIR` from the parent and leaves every other parent variable unset. A user's `ERT_DATA_DIR` or `ERT_DB` does not reach the sidecar. That desktop directory is not the command-line default from `resolveDataDir`.
+- The shell writes a per-launch token to the sidecar's standard input. The sidecar prints one `ERT_READY` line with a JSON body (`url`, `dataDir`, `dbPath`, `authCode`). The shell accepts only `http://127.0.0.1:<port>` and opens `/auth?code=…` with that single-use code. The API and the websocket then require the resulting launch credential.
+- The race file follows [ADR 0014](0014-encrypted-race-file.md). A backup is written every five minutes to the `backups/` folder inside the data directory.
 - When no event exists, the app shows the race-creation wizard, not an empty office view.
-- The server still listens on the loopback address only.
+- The sidecar listens on the loopback address only.
 
-`pnpm start` without environment variables still behaves like the sidecar. Developers who want a fixed port and a `./data` folder use `pnpm dev:server`. Tests still set `PORT` and `ERT_DB`, so they do not write to the developer's user directory.
+A standalone server process still reads `PORT`, `HOST`, `ERT_DATA_DIR` and `ERT_DB`. With `PORT` unset or `0`, the operating system assigns a free port. A wider `HOST` is refused until a PIN is set. The command-line server opens a race file only when `NODE_ENV` is `development` or `test` and `ERT_DEV_KEY=1`. `pnpm start` does not set that opt-in, so it refuses to open a race file. Developers use `pnpm dev:server`, which loads `config/dev.env` with a fixed port, a `./data` folder and the public development key. Tests that start the server must set `ERT_DATA_DIR` to a temporary folder so the race file and its backups stay out of the developer's user directory.
 
 ### Installers
 
