@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { assertAdHocWithoutSharedEntitlements, bundleRootOf, dmgFileName, parseArgs, signingCommands } from './release-macos-sign.ts'
 
@@ -9,10 +10,10 @@ const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
 describe('macOS signing after bundling', () => {
   it('signs the sidecar with the sidecar plist, then the app without entitlements or --deep', () => {
     const [sidecar, bundle, verify] = signingCommands(app)
-    expect(sidecar.args.at(-1)).toBe(`${app}/Contents/MacOS/ert-server`)
+    expect(sidecar.args.at(-1)).toBe(path.join(app, 'Contents', 'MacOS', 'ert-server'))
     expect(sidecar.args).toContain('--options')
     expect(sidecar.args).toContain('runtime')
-    expect(sidecar.args[sidecar.args.indexOf('--entitlements') + 1]).toMatch(/src-tauri\/sidecar-entitlements\.plist$/)
+    expect(sidecar.args[sidecar.args.indexOf('--entitlements') + 1]?.replaceAll('\\', '/')).toMatch(/src-tauri\/sidecar-entitlements\.plist$/)
     expect(bundle.args).toEqual(['--force', '--sign', '-', '--options', 'runtime', app])
     expect(verify.args).toEqual(['--verify', '--deep', '--strict', app])
     for (const step of [sidecar, bundle]) {
