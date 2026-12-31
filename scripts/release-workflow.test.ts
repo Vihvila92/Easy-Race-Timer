@@ -268,3 +268,25 @@ describe('macOS signing order', () => {
     expect(installers).not.toContain('tauri bundle')
   })
 })
+
+describe('Windows sidecar signature check', () => {
+  it('requires NotSigned on Windows and fails when no sidecar was built', () => {
+    const installers = job('installers')
+    const order = [
+      '- name: Build the Node sidecar',
+      '- name: Build Tauri bundles',
+      '- name: Check the Windows sidecar signature',
+      '- name: Sign the macOS app and build the dmg',
+      '- name: Pack unsigned updater archives',
+    ].map((name) => installers.indexOf(name))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    const authenticode = between(installers, 'Check the Windows sidecar signature', 'Sign the macOS app and build the dmg')
+    expect(authenticode).toContain("if: matrix.platform == 'windows'")
+    expect(authenticode).toContain('shell: pwsh')
+    expect(authenticode).toContain('Get-AuthenticodeSignature')
+    expect(authenticode).toContain("-ne 'NotSigned'")
+    // An empty match must fail the step instead of passing with nothing checked.
+    expect(authenticode).toContain("if ($sidecars.Count -eq 0) { throw 'sidecar binary was not built' }")
+  })
+})

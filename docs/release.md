@@ -30,6 +30,14 @@ If macOS says the app will damage your computer or that the app is damaged, do n
 
 If Windows SmartScreen says the app is unrecognized, choose **More info**, then **Run anyway**.
 
+### Windows sidecar signature
+
+The bundled `ert-server` sidecar is built from a copy of the Windows `node.exe`. The official Node.js `node.exe` has an Authenticode signature. Inserting the application with `postject` changes the file, so the original signature would no longer match and Windows would report `HashMismatch`. The sidecar build therefore removes that signature from the copy with `signtool remove /s` before `postject`. The Windows sidecar is not signed again. After `Build Tauri bundles`, which rebuilds the sidecar through `beforeBuildCommand`, the Windows installer job checks that every built sidecar is `NotSigned` and fails if any of them has a different status or if no sidecar was built.
+
+To check the installed sidecar's signature in PowerShell, run `Get-AuthenticodeSignature` with the path to the installed `ert-server.exe`. Its status should be `NotSigned`.
+
+`signtool.exe` comes from the Windows SDK. The build searches `%ProgramFiles(x86)%\Windows Kits\10\bin\<version>\x64\signtool.exe` and uses the newest SDK version that contains this file; it does not search `PATH`. If it finds none, `pnpm build:sidecar` stops with the error `signtool.exe was not found`, which names the searched location. Building the sidecar locally on Windows therefore requires the Windows SDK. If the error appears, install or modify the Windows SDK so that it includes the signing tools, and run the build again. Building on macOS or Linux, and installing or running the released app, do not require the Windows SDK.
+
 ### macOS Hardened Runtime and the sidecar
 
 The bundled `ert-server` sidecar is a Node.js single executable. Under Hardened Runtime it needs two entitlements: `com.apple.security.cs.allow-jit` for the V8 JIT compiler, and `com.apple.security.cs.disable-library-validation` to load the native modules it extracts at runtime. The main app binary gets no entitlements. `com.apple.security.cs.disable-library-validation` is temporary for ad-hoc signing and must be removed if the project moves to Developer ID signing.

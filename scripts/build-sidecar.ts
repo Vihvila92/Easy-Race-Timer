@@ -21,6 +21,7 @@ import {
   NODE_VERSION,
   SEA_FUSE,
   assertHostNode,
+  findSigntool,
   lipoInfoHasBoth,
   nodeLaunchArgs,
   pnpmLaunch,
@@ -174,6 +175,9 @@ function injectSea(nodeBinary: string, blob: string, dest: string) {
   fs.chmodSync(dest, 0o755)
   const macho = process.platform === 'darwin'
   if (macho) run('codesign', ['--remove-signature', dest])
+  // postject changes the signed node.exe, which leaves a HashMismatch signature
+  // that looks like tampering. Remove it. The sidecar stays unsigned.
+  if (process.platform === 'win32') run(findSigntool(process.env, fs.readdirSync, fs.existsSync), ['remove', '/s', dest])
   const args = ['exec', 'postject', dest, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', SEA_FUSE]
   if (macho) args.push('--macho-segment-name', 'NODE_SEA')
   run('pnpm', args)

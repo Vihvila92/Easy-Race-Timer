@@ -138,3 +138,38 @@ export function quoteWindowsArg(arg: string): string {
 export function windowsCommandLine(command: string, args: string[]): string {
   return [command, ...args.map(quoteWindowsArg)].join(' ')
 }
+
+/** Windows SDK `bin` entries are version folders such as `10.0.22621.0`, next to `x64` and `x86`. */
+const SDK_VERSION = /^\d+(\.\d+){3}$/
+
+function compareSdkVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number)
+  const right = b.split('.').map(Number)
+  return left.reduce((diff, part, index) => diff || part - (right[index] ?? 0), 0)
+}
+
+/**
+ * `signtool.exe` ships with the Windows SDK on the windows-2022 runner but is
+ * not on PATH, and the SDK version changes with the runner image. Pick the
+ * newest installed SDK that has an x64 `signtool.exe`. The caller removes the
+ * Authenticode signature with it before postject; nothing signs the sidecar.
+ */
+export function findSigntool(
+  env: Record<string, string | undefined>,
+  readDir: (dir: string) => string[],
+  exists: (file: string) => boolean,
+): string {
+  const programFiles = env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
+  const bin = path.win32.join(programFiles, 'Windows Kits', '10', 'bin')
+  let versions: string[] = []
+  try {
+    versions = readDir(bin).filter((entry) => SDK_VERSION.test(entry)).sort(compareSdkVersions).reverse()
+  } catch {
+    // A missing Windows Kits folder is reported below with the folder name.
+  }
+  const found = versions.map((version) => path.win32.join(bin, version, 'x64', 'signtool.exe')).find(exists)
+  if (!found) {
+    throw new Error(`signtool.exe was not found under ${bin}\\<version>\\x64. Install the Windows SDK to strip the node.exe signature.`)
+  }
+  return found
+}

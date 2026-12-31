@@ -61,6 +61,12 @@ The in-app updater plugin is a later change (#136). The public key is committed 
 
 The sidecar build injects the Node single-executable blob with `postject`. `package.json` and `pnpm-lock.yaml` pin the exact version `1.0.0-alpha.6`. `scripts/build-sidecar.ts` runs `pnpm exec postject` to insert `NODE_SEA_BLOB` with the sentinel fuse. On macOS it passes `--macho-segment-name NODE_SEA`, after `codesign --remove-signature` and before an ad-hoc `codesign`.
 
+On Windows, `scripts/build-sidecar.ts` copies the `node.exe` that runs the build. The official Node.js `node.exe` has an Authenticode signature. `postject` changes the copy, so without further action that signature would no longer match the file and `Get-AuthenticodeSignature` would report `HashMismatch`. Before `postject`, `scripts/build-sidecar.ts` therefore removes the signature from the copy with `signtool remove /s`, as the Node.js single executable application documentation recommends. The Windows sidecar is not signed again, and the Windows installers stay unsigned.
+
+`signtool.exe` is not on `PATH` on the `windows-2022` runner, so `findSigntool` in `scripts/sidecar-plan.ts` selects the newest installed Windows SDK that contains it under `%ProgramFiles(x86)%\Windows Kits\10\bin\<version>\x64`. No SDK version is hard-coded. If no `signtool.exe` is found, the sidecar build stops with an error that names the folder it searched. A local Windows build of the sidecar therefore needs the Windows SDK.
+
+In the Release workflow, the Windows `installers` job runs `Check the Windows sidecar signature` after `Build Tauri bundles`. That step rebuilds the sidecar through `beforeBuildCommand`, so the check covers the sidecar that is bundled. The step fails unless every `src-tauri/binaries/ert-server-*.exe` is `NotSigned`, and it fails when no such file exists.
+
 As of 27 December 2026, the npm `latest` tag for `postject` is `1.0.0-alpha.6`, and the registry lists no stable (non-alpha) release. The latest `postject` release was published on 19 May 2023. The repository and #177 do not record a further written reason for this exact pin. The DevOps review of #177 asked for the alpha pin to be recorded (#194), and this ADR holds that record (#199).
 
 Risks:

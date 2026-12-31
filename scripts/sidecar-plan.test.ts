@@ -8,6 +8,7 @@ import {
   SEA_FUSE,
   assertHostNode,
   fileDescribesArch,
+  findSigntool,
   lipoInfoHasBoth,
   needsShell,
   nodeLaunchArgs,
@@ -130,5 +131,38 @@ describe('Windows pnpm launch', () => {
     const source = readFileSync(new URL('./build-sidecar.ts', import.meta.url), 'utf8')
     expect(source).toContain('pnpmLaunch')
     expect(source).not.toContain('cmd.exe')
+  })
+})
+describe('Windows signature removal', () => {
+  const kits = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin'
+  const tool = (version: string) => `${kits}\\${version}\\x64\\signtool.exe`
+
+  it('picks the newest SDK version that has an x64 signtool, comparing numbers and not text', () => {
+    const entries = ['10.0.19041.0', '10.0.9999.0', '10.0.22621.0', 'x64', 'x86', 'arm64']
+    const installed = new Set([tool('10.0.19041.0'), tool('10.0.9999.0'), tool('10.0.22621.0')])
+    expect(findSigntool({}, () => entries, (file) => installed.has(file))).toBe(tool('10.0.22621.0'))
+    installed.delete(tool('10.0.22621.0'))
+    expect(findSigntool({}, () => entries, (file) => installed.has(file))).toBe(tool('10.0.19041.0'))
+  })
+
+  it('reads the SDK from ProgramFiles(x86) when the runner sets it', () => {
+    const env = { 'ProgramFiles(x86)': 'D:\\Programs' }
+    const file = 'D:\\Programs\\Windows Kits\\10\\bin\\10.0.22621.0\\x64\\signtool.exe'
+    expect(findSigntool(env, () => ['10.0.22621.0'], (candidate) => candidate === file)).toBe(file)
+  })
+
+  it('names the folder it searched when there is no signtool', () => {
+    expect(() => findSigntool({}, () => ['x64', 'x86'], () => true)).toThrow(/signtool\.exe was not found under C:\\Program Files \(x86\)\\Windows Kits\\10\\bin/)
+    expect(() => findSigntool({}, () => ['10.0.22621.0'], () => false)).toThrow(/Install the Windows SDK/)
+    expect(() => findSigntool({}, () => { throw new Error('ENOENT') }, () => true)).toThrow(/signtool\.exe was not found/)
+  })
+
+  it('removes the signature before postject on Windows and never signs it again', () => {
+    const source = readFileSync(new URL('./build-sidecar.ts', import.meta.url), 'utf8')
+    const remove = source.indexOf("['remove', '/s', dest]")
+    expect(remove).toBeGreaterThan(-1)
+    expect(source.indexOf('findSigntool(process.env')).toBeLessThan(remove)
+    expect(remove).toBeLessThan(source.indexOf("'NODE_SEA_BLOB'"))
+    expect(source).not.toMatch(/signtool[^\n]*'sign'/)
   })
 })

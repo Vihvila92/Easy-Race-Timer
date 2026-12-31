@@ -159,6 +159,22 @@ jobs:
             args+=(--target "${{ matrix.target }}")
           fi
           pnpm exec tauri "${args[@]}"
+      # Build Tauri bundles reruns pnpm build:sidecar through beforeBuildCommand,
+      # so check afterwards to cover the sidecar that is bundled. postject breaks
+      # node.exe's signature, and build:sidecar removes it with signtool, so the
+      # sidecar must be NotSigned and never HashMismatch.
+      - name: Check the Windows sidecar signature
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sidecars = @(Get-ChildItem src-tauri/binaries -Filter 'ert-server-*.exe')
+          if ($sidecars.Count -eq 0) { throw 'sidecar binary was not built' }
+          foreach ($sidecar in $sidecars) {
+            $status = (Get-AuthenticodeSignature -FilePath $sidecar.FullName).Status
+            Write-Host "$($sidecar.Name): $status"
+            if ($status -ne 'NotSigned') { throw "$($sidecar.Name) is $status, expected NotSigned" }
+          }
       # After bundling, because tauri-bundler re-signs the sidecar without entitlements.
       # The .dmg and the updater archive are both made from the re-signed .app.
       - name: Sign the macOS app and build the dmg
