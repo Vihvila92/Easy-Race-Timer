@@ -30,6 +30,14 @@ Jos macOS ilmoittaa, että ohjelma vahingoittaa tietokonettasi tai että ohjelma
 
 Jos Windows SmartScreen ilmoittaa tuntemattomasta ohjelmasta, valitse **More info** (suomeksi **Lisätietoja**) ja sitten **Run anyway** (suomeksi **Suorita silti**).
 
+### Windowsin sidecarin allekirjoitus
+
+Paketoitu `ert-server`-sidecar käännetään Windowsin `node.exe`-tiedoston kopion pohjalta. Node.js:n virallisessa `node.exe`-tiedostossa on Authenticode-allekirjoitus. Kun sovellus lisätään `postject`-työkalulla, tiedosto muuttuu, jolloin alkuperäinen allekirjoitus ei enää vastaisi tiedostoa ja Windows ilmoittaisi tilaksi `HashMismatch`. Siksi sidecarin käännös poistaa allekirjoituksen kopiosta komennolla `signtool remove /s` ennen `postject`-vaihetta. Windowsin sidecaria ei allekirjoiteta uudelleen. Release-työnkulun Windowsin `installers`-ajo tarkistaa `Build Tauri bundles` -vaiheen jälkeen, että jokaisen käännetyn sidecarin tila on `NotSigned`. Tämä vaihe kääntää sidecarin uudelleen `beforeBuildCommand`-asetuksen kautta, joten tarkistus koskee paketointiin käytettyä sidecaria. Ajo epäonnistuu, jos jonkin sidecarin tila on muu tai jos yhtään sidecaria ei käännetty.
+
+Voit tarkistaa asennetun sidecarin allekirjoituksen ajamalla PowerShellissä komennon `Get-AuthenticodeSignature` ja antamalla sille asennetun `ert-server.exe`-tiedoston polun. Tilan pitäisi olla `NotSigned`.
+
+`signtool.exe` kuuluu Windows SDK:hon. Käännös etsii tiedostoa polusta `%ProgramFiles(x86)%\Windows Kits\10\bin\<versio>\x64\signtool.exe` ja käyttää uusinta SDK-versiota, joka sisältää tämän tiedoston. Se ei etsi tiedostoa `PATH`-polusta. Jos tiedostoa ei löydy, `pnpm build:sidecar` pysähtyy virheeseen `signtool.exe was not found`, jossa kerrotaan etsitty sijainti. Sidecarin paikallinen kääntäminen Windowsissa vaatii siis Windows SDK:n. Jos tämä virhe tulee, asenna Windows SDK tai muuta sen asennusta niin, että allekirjoitustyökalut ovat mukana, ja aja käännös uudelleen. Windows SDK:ta ei tarvita käännettäessä macOS:ssä tai Linuxissa eikä julkaistun sovelluksen asentamiseen tai käyttöön.
+
 ### macOS:n Hardened Runtime ja sidecar
 
 Paketoitu `ert-server`-sidecar on Node.js:n yksittäinen suoritettava tiedosto. Hardened Runtimen alla se tarvitsee kaksi entitlement-oikeutta: `com.apple.security.cs.allow-jit` V8:n JIT-kääntäjää varten ja `com.apple.security.cs.disable-library-validation`, jotta se voi ladata ajonaikana purkamansa natiivimoduulit. Ohjelman pääbinääri ei saa entitlement-oikeuksia. `com.apple.security.cs.disable-library-validation` on väliaikainen ratkaisu ad-hoc-allekirjoitusta varten, ja se on poistettava, jos projekti siirtyy Developer ID -allekirjoitukseen.
